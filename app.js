@@ -1,7 +1,9 @@
 //create a simple web server using exptressjs
 const express=require('express')
+const bcrypt=require('bcrypt')
 const connection=require('./config/db')
 const product=require('./models/productmodel')
+const user=require('./models/usermodel')
 let cors=require('cors')
 let app=express();
 const port=3000
@@ -53,32 +55,56 @@ app.patch('/products/:id',async (req,res)=>{
   }
 })
 
+app.delete('/products',async (req,res)=>{
+  try {
+      let id=req.query.pid
+     await product.findByIdAndDelete(id)
+     res.json({msg:"product deleted"})
+  } catch (error) {
+    res.json({msg:error.message})
+  }
+})
 
 
+//=====================================users=================================================================
 
+app.post('/api/register',async (req,res)=>{
+  const {username,password,email,phno,role}=req.body
+//check1-whether the user is actaully send all the details??
+if(!username || !password || !email || !phno || !role){
+  return res.json({msg:"missing fileds"})
+}
+//check whther user already exist or not
+let userexist=await user.findOne({email})
+if(userexist) return res.json({msg:"user already exist"})
+//hash the password
+let hashedpassword=await bcrypt.hash(password,10)
+ await user.create({username,password:hashedpassword,email,phno,role})
 
+ res.json({msg:"registration Succesfull"})
 
+})
 
+app.post('/api/login',async (req,res)=>{
+  try {
+    const {email,password}=req.body
+  if(!email || !password){
+    return res.json({msg:"missing fields"})
+  }
+  
+  let userfound=await user.findOne({email})
+ if(!userfound) return res.json({msg:'email or password incorrect'})
 
+  //password check  //password1234
+ let ispassword=await bcrypt.compare(password,userfound.password)
+  if(!ispassword) return res.json({msg:'email or password is incorrect'})
 
+    res.json({msg:"login succesfull"})
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  } catch (error) {
+    res.json({msg:error.message})
+  }
+})
 
 app.listen(port,async ()=>{
     console.log(`the server is running in ${port}`)
