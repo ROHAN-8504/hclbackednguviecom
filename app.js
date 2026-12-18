@@ -1,12 +1,17 @@
 //create a simple web server using exptressjs
 const express=require('express')
 const bcrypt=require('bcrypt')
+const jwt=require('jsonwebtoken')
+const dotenv=require('dotenv')
+dotenv.config()
 const connection=require('./config/db')
 const product=require('./models/productmodel')
 const user=require('./models/usermodel')
+const auth=require('./middlewares/authentication')
+const accessroles=require('./middlewares/accessroles')
 let cors=require('cors')
 let app=express();
-const port=3000
+const port=process.env.PORT || 5000
 
 app.use(cors())
 //middleware-its a fcuntion that runs between req and resonse 
@@ -26,7 +31,7 @@ app.get('/health',(req,res)=>{
   res.send("server is active")
 })
 
-app.get('/products',async (req,res)=>{
+app.get('/products',auth,accessroles('seller','buyer'),async (req,res)=>{
 try {
  let allproducts= await product.find()
  res.json(allproducts)
@@ -34,7 +39,7 @@ try {
   res.json({msg:error.message})
 }})
 
-app.post('/products',async (req,res)=>{
+app.post('/products',auth,accessroles('seller'),async (req,res)=>{
   try {
     const {title,price,image}=req.body
      await product.create({title,price,image})
@@ -44,7 +49,7 @@ app.post('/products',async (req,res)=>{
   }
 })
 
-app.patch('/products/:id',async (req,res)=>{
+app.patch('/products/:id',auth,accessroles('seller'),async (req,res)=>{
   try {
        let pid=req.params.id
        const {title}=req.body
@@ -55,7 +60,7 @@ app.patch('/products/:id',async (req,res)=>{
   }
 })
 
-app.delete('/products',async (req,res)=>{
+app.delete('/products',auth,accessroles('seller'),async (req,res)=>{
   try {
       let id=req.query.pid
      await product.findByIdAndDelete(id)
@@ -84,7 +89,7 @@ let hashedpassword=await bcrypt.hash(password,10)
  res.json({msg:"registration Succesfull"})
 
 })
-
+///=======LOGIN===============
 app.post('/api/login',async (req,res)=>{
   try {
     const {email,password}=req.body
@@ -99,7 +104,19 @@ app.post('/api/login',async (req,res)=>{
  let ispassword=await bcrypt.compare(password,userfound.password)
   if(!ispassword) return res.json({msg:'email or password is incorrect'})
 
-    res.json({msg:"login succesfull"})
+//create a token an dsen dthe toen to the client
+//payload  //expires date  //secret
+let payload={email:email,
+  role:userfound.role,
+  aud:"ecom backend",
+  name:userfound.username}
+  
+  let secretkey=process.env.SECRETKEY
+let token= await jwt.sign(payload,secretkey,{expiresIn:'10d'})
+
+    res.json({msg:"login succesfull",
+      token
+    })
 
   } catch (error) {
     res.json({msg:error.message})
